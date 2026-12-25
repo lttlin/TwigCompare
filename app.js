@@ -1,145 +1,329 @@
 'use strict'
+
 const $ = (id) => document.getElementById(id)
-const val = (id) => Number($(id).value)
-let cn = navigator.language.toLowerCase().startsWith('zh')
-const tr = (en, zh) => (cn ? zh : en)
-function update() {
-  document.documentElement.lang = tr('en', 'zh')
-  $('lang').textContent = tr('中文', 'EN')
-  document
-    .querySelectorAll('input[type=range]')
-    .forEach((el) => ($(el.id + 'Value').textContent = el.value))
+const t = (key, params) => translate(document.documentElement.lang, key, params)
+const views = document.querySelectorAll('[data-view]')
+let result
+let counts
+let view = 'changes'
+let errors = {}
+let feedback
+let feedbackTimer
+let copyOrigin
+
+function localize() {
+  const focusedPath = document.activeElement.closest('.copy-path')
+  const focusIndex = focusedPath
+    ? [...document.querySelectorAll('.copy-path')].indexOf(focusedPath)
+    : -1
+  const selection = $('lang').value
+  document.documentElement.lang = selection === 'auto'
+    ? detectLanguage(navigator.languages, navigator.language)
+    : selection
+  for (const node of document.querySelectorAll('[data-text]'))
+    node.textContent = t(node.dataset.text)
+  for (const node of document.querySelectorAll('[data-label]'))
+    node.setAttribute('aria-label', t(node.dataset.label))
+  for (const node of document.querySelectorAll('[data-placeholder]'))
+    node.placeholder = t(node.dataset.placeholder)
+  if (feedback) $('feedback').textContent = t(feedback)
   render()
-}
-function init() {
-  $('lang').onclick = () => {
-    cn = !cn
-    update()
-  }
-  document.querySelector('main').addEventListener('input', (event) => {
-    if (event.target.type !== 'file') update()
-  })
-  update()
-}
-function download(name, data, type) {
-  const url = URL.createObjectURL(
-    data instanceof Blob ? data : new Blob([data], { type }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  if (focusIndex >= 0) document.querySelectorAll('.copy-path')[focusIndex]?.focus()
 }
 
-function sample() {
-  $('before').value = JSON.stringify(
-    {
+function sample(byId) {
+  if (byId) {
+    $('before').value = `{
+  "cargo": [
+    { "id": "A1", "kg": 720 },
+    { "id": "B2", "kg": 310 },
+    { "id": "C3", "kg": 28 }
+  ]
+}`
+    $('after').value = `{
+  "cargo": [
+    { "id": "B2", "kg": 310 },
+    { "id": "A1", "kg": "720" },
+    { "id": "D4", "kg": 96 }
+  ]
+}`
+  } else {
+    $('before').value = JSON.stringify({
       ship: 'Plover',
       cargo: { weight: 720, fragile: true },
       stops: ['Kobe', 'Keelung'],
       berth: 4,
-    },
-    null,
-    2,
-  )
-  $('after').value = JSON.stringify(
-    {
+    }, null, 2)
+    $('after').value = JSON.stringify({
       ship: 'Plover',
       cargo: { weight: '720', fragile: false },
       stops: ['Kobe', 'Shanghai'],
       pier: 6,
-    },
-    null,
-    2,
-  )
+    }, null, 2)
+  }
+  $('matchKey').value = byId ? 'id' : ''
   $('q').value = ''
   $('type').checked = false
+  view = 'changes'
   update()
 }
-let rows = []
+
+function parse(side) {
+  const text = $(side).value
+  if (text.length > 300000) errors[side] = 'tooLong'
+  else if (!text.trim()) errors[side] = 'empty'
+  else {
+    try {
+      return JSON.parse(text)
+    } catch {
+      errors[side] = 'invalid'
+    }
+  }
+}
+
+function update() {
+  result = null
+  errors = {}
+  clearFeedback()
+  closeManual()
+  const before = parse('before')
+  const after = parse('after')
+  if (!errors.before && !errors.after) {
+    try {
+      result = analyze(before, after, $('matchKey').value)
+    } catch (error) {
+      if (!['depth', 'number'].includes(error.message)) throw error
+      errors.global = error.message
+    }
+  }
+  if (result) {
+    counts = {
+      changes: result.changes.length,
+      matches: result.matches.length,
+      moved: result.matches.filter((item) => item.moved).length,
+      issues: result.issues.length,
+    }
+    if (!result.field || (view === 'issues' && !counts.issues)) view = 'changes'
+  }
+  render()
+}
+
+function element(tag, className, text) {
+  const el = document.createElement(tag)
+  el.className = className
+  if (text !== undefined) el.textContent = text
+  return el
+}
+
+function pathButton(path, side) {
+  const label = path || t('root')
+  const button = element('button', 'copy-path')
+  button.dataset.path = path
+  const name = t('copy', { path: (side ? t(side) + ' ' : '') + label })
+  button.setAttribute('aria-label', name)
+  button.title = name
+  button.append(element('code', '', label), element('span', 'copy-icon'))
+  button.onclick = () => copyPath(button)
+  return button
+}
+
+function issueMessage(issue) {
+  if (issue.reason === 'mixedIds') return t(issue.reason)
+  return t(issue.reason, { first: issue.first }) + ' ' + t('fallback')
+}
+
+function issueLocation(issue) {
+  if (!issue.side) return issue.beforePath || t('root')
+  return t(issue.side) + ' ' + issuePath(issue)
+}
+
+function preview(value) {
+  if (value === undefined) return '—'
+  const text = JSON.stringify(value)
+  return text.length > 300 ? text.slice(0, 300) + '…' : text
+}
+
+function makeRow(header = false) {
+  const row = element('div', header ? 'changes columns' : 'changes')
+  row.setAttribute('role', 'row')
+  return row
+}
+
+function cell(row, label, header = false) {
+  const block = element('div', label, header ? t(label) : undefined)
+  block.setAttribute('role', header ? 'columnheader' : 'cell')
+  if (!header && ['before', 'after'].includes(label))
+    block.append(element('span', 'mobile-label', t(label)))
+  row.append(block)
+  return block
+}
+
+function resultRow(item) {
+  const row = makeRow()
+  const isIssue = view === 'issues'
+  const isChange = view === 'changes'
+  const key = isIssue ? 'warning' : isChange ? item.change : item.moved ? 'shifted' : 'same'
+  row.dataset.k = key
+  const info = cell(row, 'info')
+  if (isIssue) {
+    if (item.side) {
+      info.append(element('strong', '', t(item.side)), pathButton(issuePath(item)))
+    }
+    info.append(element('span', '', issueMessage(item)))
+  } else {
+    info.append(element('strong', '', t(key)))
+    const match = isChange ? item.match : item
+    if (match) info.append(element('code', 'id', result.field + ' = ' + preview(match.id)))
+  }
+  if (!result.field) cell(row, 'path').append(pathButton(item.path))
+  for (const side of ['before', 'after']) {
+    const block = cell(row, side)
+    const path = item[side + 'Path']
+    if (result.field && path !== null) block.append(pathButton(path, side))
+    if (isChange) block.append(element('code', 'value', preview(item[side])))
+  }
+  return row
+}
+
+function emptyMessage() {
+  if (counts[view]) return t('noMatches')
+  if (view === 'changes') return t(counts.moved ? 'reordered' : 'identical')
+  return t({ matches: 'noPairs', moved: 'noMoves', issues: 'noIssues' }[view])
+}
+
 function render() {
   const diff = $('diff')
   diff.replaceChildren()
-  const row = (texts, key = '') => {
-    const block = document.createElement('div')
-    block.className = 'changes'
-    texts.forEach((t, i) => {
-      const el = document.createElement(i === 0 ? 'strong' : 'code')
-      el.textContent = t
-      el.dataset.k = key
-      block.append(el)
-    })
-    diff.append(block)
+  $('warning').hidden = true
+  $('warning').textContent = ''
+  $('save').disabled = !result
+  $('views').hidden = !result
+  for (const side of ['before', 'after']) {
+    $(side).setAttribute('aria-invalid', Boolean(errors[side]))
+    $(side + 'Error').textContent = errors[side] ? t(errors[side]) : ''
   }
-  let where = ''
+  if (!result) {
+    $('status').textContent = errors.global ? t(errors.global) :
+      Object.keys(errors).map((side) => t(side) + ' · ' + t(errors[side])).join(' / ')
+    return
+  }
+
+  for (const button of views) {
+    const name = button.dataset.view
+    button.hidden = name !== 'changes' && (!result.field || (name === 'issues' && !counts.issues))
+    button.setAttribute('aria-pressed', view === name)
+    button.replaceChildren(t(name), element('span', 'count', counts[name]))
+  }
+  if (counts.issues && view !== 'issues') {
+    const issue = result.issues.find((item) => item.side) || result.issues[0]
+    $('warning').hidden = false
+    $('warning').textContent = issueLocation(issue) + ' · ' + issueMessage(issue)
+  }
+  const rows = selectRows(result, view, $('q').value, $('type').checked)
+  const shown = Math.min(rows.length, 300)
+  $('status').textContent = t('shown', { shown, total: rows.length })
+  if (!shown) {
+    const message = element('p', 'empty', emptyMessage())
+    message.setAttribute('role', 'status')
+    diff.append(message)
+    return
+  }
+
+  const table = element('div', result.field ? 'paired' : 'indexed')
+  if (view === 'issues') table.classList.add('diagnostics')
+  table.setAttribute('role', 'table')
+  table.setAttribute('aria-label', t(view))
+  const head = makeRow(true)
+  const first = view === 'changes' ? 'change' : view === 'issues' ? 'warning' : 'pair'
+  cell(head, first, true)
+  if (!result.field) cell(head, 'path', true)
+  cell(head, 'before', true)
+  cell(head, 'after', true)
+  table.append(head)
+  for (let i = 0; i < shown; i++) table.append(resultRow(rows[i]))
+  diff.append(table)
+}
+
+function clearFeedback() {
+  clearTimeout(feedbackTimer)
+  feedback = null
+  $('feedback').textContent = ''
+}
+
+function notify(key) {
+  clearFeedback()
+  feedback = key
+  $('feedback').textContent = t(key)
+  feedbackTimer = setTimeout(clearFeedback, 2400)
+}
+
+function closeManual() {
+  $('manual').hidden = true
+  $('copyText').value = ''
+  copyOrigin = null
+}
+
+async function copyPath(button) {
+  clearFeedback()
+  closeManual()
+  const path = button.dataset.path
   try {
-    const parse = (id) => {
-      where = id
-      const t = $(id).value
-      if (t.length > 300000) throw Error()
-      return JSON.parse(t)
-    }
-    const a = parse('before'),
-      b = parse('after')
-    where = ''
-    const all = compare(a, b)
-    rows = all.filter(
-      (r) =>
-        r.path.toLowerCase().includes($('q').value.toLowerCase()) &&
-        (!$('type').checked || r.change === 'type'),
-    )
-    $('save').disabled = false
-    row(
-      cn
-        ? ['变化', '路径', '之前', '之后']
-        : ['Change', 'Pointer', 'Before', 'After'],
-    )
-    const fmt = (v) => (v === undefined ? '—' : JSON.stringify(v).slice(0, 300))
-    for (const r of rows.slice(0, 300))
-      row(
-        [
-          tr(
-            r.change,
-            { added: '新增', removed: '删除', type: '类型', value: '值' }[
-              r.change
-            ],
-          ),
-          r.path || '(root)',
-          fmt(r.before),
-          fmt(r.after),
-        ],
-        r.change,
-      )
-    if (!rows.length)
-      diff.append(
-        all.length
-          ? tr('No matches', '无匹配结果')
-          : tr('Identical JSON', '两份数据相同'),
-      )
-    $('status').textContent =
-      Math.min(300, rows.length) +
-      ' / ' +
-      all.length +
-      tr(' differences shown', ' 处差异已显示')
+    await navigator.clipboard.writeText(path)
+    notify(path ? 'copied' : 'copiedRoot')
   } catch {
-    $('save').disabled = true
-    rows = []
-    $('status').textContent = where
-      ? tr(
-          'Invalid JSON in ' + where,
-          (where === 'before' ? '修改前' : '修改后') + ' JSON 无效',
-        )
-      : tr('Nested too deeply', '嵌套太深')
+    if (!button.isConnected) return
+    if (!path) return notify('rootFailed')
+    copyOrigin = button
+    $('copyText').value = path
+    $('manual').hidden = false
+    $('copyText').focus()
+    $('copyText').select()
   }
 }
-$('example').onclick = sample
-$('save').onclick = () =>
-  download(
-    'twig-changes.json',
-    JSON.stringify(rows, null, 2),
-    'application/json',
-  )
-sample()
 
-init()
+function dismissManual() {
+  if (copyOrigin?.isConnected) copyOrigin.focus()
+  else $('q').focus()
+  closeManual()
+}
+
+$('save').onclick = () => {
+  if (!result) return
+  const data = JSON.stringify(makeReport(result), null, 2)
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'twig-changes.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+$('lang').value = loadLanguage()
+$('lang').onchange = () => {
+  saveLanguage($('lang').value)
+  localize()
+}
+window.addEventListener('languagechange', () => {
+  if ($('lang').value === 'auto') localize()
+})
+for (const side of ['before', 'after', 'matchKey']) $(side).oninput = update
+$('q').oninput = render
+$('type').onchange = () => {
+  view = 'changes'
+  render()
+}
+for (const button of views) {
+  button.onclick = () => {
+    view = button.dataset.view
+    if (view !== 'changes') $('type').checked = false
+    render()
+  }
+}
+$('example').onclick = () => sample(false)
+$('arrayExample').onclick = () => sample(true)
+$('closeCopy').onclick = dismissManual
+$('manual').onkeydown = (event) => {
+  if (event.key === 'Escape') dismissManual()
+}
+localize()
+sample(false)
