@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TwigCompare</title>
+    <meta
+      name="description"
+      content="Find the JSON field that changed type. Compare two payloads, filter by path and save a compact report."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./core.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="./mark.svg" width="32" height="32" alt="" /><b>TwigCompare</b
+      ><small
+        ><span data-en>JSON inspector</span
+        ><span data-zh>JSON 检查器</span></small
+      >
+      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <a href="https://github.com/lttlin/TwigCompare">GitHub ↗</a>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>
+          <span data-en>Which field changed type?</span
+          ><span data-zh>哪个字段变了类型？</span>
+        </h1>
+        <p>
+          <span data-en
+            >Paste two JSON responses. Narrow the results to one path or just
+            the type changes.</span
+          ><span data-zh
+            >粘贴两段 JSON。按路径过滤，或只找类型发生变化的字段。</span
+          >
+        </p>
+      </section>
+      <div class="desk">
+        <section class="stage">
+          <div class="controls">
+            <input
+              id="q"
+              type="search"
+              placeholder="/path"
+              aria-label="Filter paths"
+            /><label
+              ><input type="checkbox" id="type" /> <span data-en>Type only</span
+              ><span data-zh>仅类型变化</span></label
+            ><button id="example">
+              <span data-en>Example</span><span data-zh>示例</span></button
+            ><button id="save" class="main">
+              <span data-en>Report</span><span data-zh>报告</span> ↓
+            </button>
+          </div>
+          <div id="diff"></div>
+        </section>
+        <section class="tools">
+          <label
+            ><span data-en>Before</span><span data-zh>修改前</span
+            ><textarea
+              id="before"
+              spellcheck="false"
+              maxlength="300000"
+            ></textarea></label
+          ><label
+            ><span data-en>After</span><span data-zh>修改后</span
+            ><textarea
+              id="after"
+              spellcheck="false"
+              maxlength="300000"
+            ></textarea>
+          </label>
+        </section>
+      </div>
+      <footer>
+        <span id="status" role="status"></span
+        ><span
+          ><span data-en>Arrays compare by index · First 300 rows shown</span
+          ><span data-zh>数组按下标对比 · 最多显示 300 行</span></span
+        >
+      </footer>
+    </main>
+  </body>
+</html>
