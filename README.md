@@ -16,7 +16,7 @@ A cargo weight used to be a number. Find where it became text.
 
 Clear Type only and enter /stops in the filter. The second port changed.
 
-Each report entry carries a JSON Pointer. A slash in a key becomes \`~1\`, and a literal tilde becomes \`~0\`. The root uses an empty path.
+Each report entry carries a JSON Pointer. A slash in a key becomes `~1`, and a literal tilde becomes `~0`. The root uses an empty path.
 
 ### Does key order matter?
 
@@ -24,7 +24,7 @@ Object key order is ignored. Array positions are compared by index, so inserting
 
 ## Run and test
 
-Open \`index.html\` directly in a browser. With Node.js 22 or newer, run \`npm test\` for the core logic and \`npm run build\` for a static copy in \`dist/\`. No package installation is needed.
+Open `index.html` directly in a browser. With Node.js 22 or newer, run `npm test` for the core logic and `npm run build` for a static copy in `dist/`. No package installation is needed.
 
 Inspiration · [AykutSarac/jsoncrack.com](https://github.com/AykutSarac/jsoncrack.com). The implementation and sample data here are independent.
 
