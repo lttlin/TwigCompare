@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>TwigCompare — JSON changes by path</title>
-<meta name="description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path. Filter additions, removals and changed values down to just the type changes.">
+<meta name="description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path or match array items by a unique field. Find changes in values, types and positions.">
 <link rel="canonical" href="https://lttlin.github.io/TwigCompare/">
 <link rel="help" href="https://lttlin.github.io/tools/twigcompare/">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="lttlin">
 <meta property="og:title" content="TwigCompare — JSON changes by path">
-<meta property="og:description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path. Filter additions, removals and changed values down to just the type changes.">
+<meta property="og:description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path or match array items by a unique field. Find changes in values, types and positions.">
 <meta property="og:url" content="https://lttlin.github.io/TwigCompare/">
 <meta property="og:image" content="https://lttlin.github.io/share/TwigCompare.png">
 <meta property="og:image:width" content="1200">
@@ -19,87 +19,105 @@
 <meta property="og:image:alt" content="TwigCompare · JSON changes by path">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TwigCompare — JSON changes by path">
-<meta name="twitter:description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path. Filter additions, removals and changed values down to just the type changes.">
+<meta name="twitter:description" content="A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path or match array items by a unique field. Find changes in values, types and positions.">
 <meta name="twitter:image" content="https://lttlin.github.io/share/TwigCompare.png">
 <meta name="twitter:image:alt" content="TwigCompare · JSON changes by path">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TwigCompare","url":"https://lttlin.github.io/TwigCompare/","description":"A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path. Filter additions, removals and changed values down to just the type changes.","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"UtilitiesApplication","screenshot":"https://lttlin.github.io/share/TwigCompare.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/TwigCompare/blob/main/LICENSE","sameAs":"https://github.com/lttlin/TwigCompare","featureList":"A cargo weight used to be a number. Find where it became text.","mainEntityOfPage":"https://lttlin.github.io/tools/twigcompare/"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TwigCompare","url":"https://lttlin.github.io/TwigCompare/","description":"A cargo weight used to be a number. Find where it became text. Compare two JSON responses by path or match array items by a unique field. Find changes in values, types and positions.","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"UtilitiesApplication","screenshot":"https://lttlin.github.io/share/TwigCompare.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/TwigCompare/blob/main/LICENSE","sameAs":"https://github.com/lttlin/TwigCompare","featureList":"A cargo weight used to be a number. Find where it became text.","mainEntityOfPage":"https://lttlin.github.io/tools/twigcompare/"}</script>
     <meta
       name="description"
-      content="Find the JSON field that changed type. Compare two payloads, filter by path and save a compact report."
+      content="Compare two JSON values locally. Match objects by field, filter changes and save a report."
     />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./core.js"></script>
+    <script defer src="./i18n.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
     <header>
-      <img src="./mark.svg" width="32" height="32" alt="" /><b>TwigCompare</b
-      ><small
-        ><span data-en>JSON inspector</span
-        ><span data-zh>JSON 检查器</span></small
-      >
-      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <img src="./mark.svg" width="32" height="32" alt="" />
+      <b>TwigCompare</b>
+      <small data-text="inspector"></small>
+      <select id="lang" data-label="language">
+        <option value="auto" data-text="auto">Auto</option>
+        <option value="en" lang="en">English</option>
+        <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+        <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        <option value="ja" lang="ja">日本語</option>
+        <option value="ko" lang="ko">한국어</option>
+        <option value="es" lang="es">Español</option>
+      </select>
       <a href="https://github.com/lttlin/TwigCompare">GitHub ↗</a>
     </header>
     <main>
       <section class="intro">
-        <h1>
-          <span data-en>Which field changed type?</span
-          ><span data-zh>哪个字段变了类型？</span>
-        </h1>
-        <p>
-          <span data-en
-            >Paste two JSON responses. Narrow the results to one path or just
-            the type changes.</span
-          ><span data-zh
-            >粘贴两段 JSON。按路径过滤，或只找类型发生变化的字段。</span
-          >
-        </p>
+        <div>
+          <h1 data-text="heading"></h1>
+          <p data-text="intro"></p>
+        </div>
+        <div class="examples">
+          <button id="example" data-text="example"></button>
+          <button id="arrayExample" data-text="arrayExample"></button>
+        </div>
       </section>
-      <div class="desk">
-        <section class="stage">
-          <div class="controls">
-            <input
-              id="q"
-              type="search"
-              placeholder="/path"
-              aria-label="Filter paths"
-            /><label
-              ><input type="checkbox" id="type" /> <span data-en>Type only</span
-              ><span data-zh>仅类型变化</span></label
-            ><button id="example">
-              <span data-en>Example</span><span data-zh>示例</span></button
-            ><button id="save" class="main">
-              <span data-en>Report</span><span data-zh>报告</span> ↓
-            </button>
+      <div class="tools">
+        <label>
+          <span data-text="before"></span>
+          <textarea id="before" spellcheck="false" autocapitalize="off" aria-describedby="beforeError"></textarea>
+          <span class="error" id="beforeError"></span>
+        </label>
+        <label>
+          <span data-text="after"></span>
+          <textarea id="after" spellcheck="false" autocapitalize="off" aria-describedby="afterError"></textarea>
+          <span class="error" id="afterError"></span>
+        </label>
+      </div>
+
+      <div class="controls">
+        <label>
+          <span data-text="key"></span>
+          <input id="matchKey" type="search" data-placeholder="byIndex" autocomplete="off" spellcheck="false" autocapitalize="off" />
+        </label>
+        <label>
+          <span data-text="filter"></span>
+          <input id="q" type="search" placeholder="/cargo" autocomplete="off" spellcheck="false" autocapitalize="off" />
+        </label>
+        <label class="check">
+          <input type="checkbox" id="type" />
+          <span data-text="typeOnly"></span>
+        </label>
+        <button id="save" class="main" aria-describedby="reportNote" disabled>
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" />
+          </svg>
+          <span data-text="save"></span>
+        </button>
+      </div>
+
+      <section class="stage" data-label="results">
+        <div class="summary">
+          <div id="views" role="group" data-label="views">
+            <button id="changesView" data-view="changes"></button>
+            <button id="matchesView" data-view="matches"></button>
+            <button id="movedView" data-view="moved"></button>
+            <button id="issuesView" data-view="issues"></button>
           </div>
-          <div id="diff"></div>
-        </section>
-        <section class="tools">
-          <label
-            ><span data-en>Before</span><span data-zh>修改前</span
-            ><textarea
-              id="before"
-              spellcheck="false"
-              maxlength="300000"
-            ></textarea></label
-          ><label
-            ><span data-en>After</span><span data-zh>修改后</span
-            ><textarea
-              id="after"
-              spellcheck="false"
-              maxlength="300000"
-            ></textarea>
-          </label>
-        </section>
+          <span id="status" role="status"></span>
+        </div>
+        <div id="warning" role="status" hidden></div>
+        <div id="diff"></div>
+      </section>
+      <div id="feedback" role="status"></div>
+      <div id="manual" hidden>
+        <label>
+          <span data-text="manual"></span>
+          <textarea id="copyText" rows="2" readonly></textarea>
+        </label>
+        <button id="closeCopy" data-text="close"></button>
       </div>
       <footer>
-        <span id="status" role="status"></span
-        ><span
-          ><span data-en>Arrays compare by index · First 300 rows shown</span
-          ><span data-zh>数组按下标对比 · 最多显示 300 行</span></span
-        >
+        <span data-text="limits"></span>
+        <span id="reportNote" data-text="reportNote"></span>
       </footer>
     </main>
   </body>

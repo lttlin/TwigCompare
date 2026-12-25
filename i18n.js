@@ -1,0 +1,187 @@
+'use strict'
+
+const languages = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'es']
+const preferenceKey = 'twigcompare.ui.language.v1'
+
+function detectLanguage(preferred, fallback) {
+  for (const tag of [...(preferred || []), fallback]) {
+    if (!tag) continue
+    const [base, ...parts] = tag.toLowerCase().split(/[-_]/)
+    if (languages.includes(base)) return base
+    if (base !== 'zh') continue
+    // Stop at extensions so e.g. a Unicode region override isn't a script.
+    let traditional = false
+    for (const part of parts) {
+      if (part.length === 1) break
+      if (part === 'hant') return 'zh-Hant'
+      if (part === 'hans') return 'zh-Hans'
+      if (['tw', 'hk', 'mo'].includes(part)) traditional = true
+    }
+    return traditional ? 'zh-Hant' : 'zh-Hans'
+  }
+  return 'en'
+}
+
+function loadLanguage() {
+  try {
+    const saved = localStorage.getItem(preferenceKey)
+    if (languages.includes(saved)) return saved
+  } catch {
+    // Some browsers block storage on file URLs or in private windows.
+  }
+  return 'auto'
+}
+
+function saveLanguage(value) {
+  try {
+    if (value === 'auto') localStorage.removeItem(preferenceKey)
+    else localStorage.setItem(preferenceKey, value)
+  } catch {
+    // The select still holds the current choice for this page.
+  }
+}
+
+// Each message follows the language order above. Interpolation is text-only.
+const messages = {
+  language: ['Language', '语言', '語言', '言語', '언어', 'Idioma'],
+  auto: ['Auto', '自动', '自動', '自動', '자동', 'Automático'],
+  inspector: ['JSON inspector', 'JSON 检查器', 'JSON 檢查器', 'JSON 比較ツール', 'JSON 비교 도구', 'Inspector de JSON'],
+  heading: [
+    'Which field changed type?', '哪个字段变了类型？', '哪個欄位的型別變了？',
+    'どのフィールドの型が変わった？', '어느 필드의 타입이 바뀌었나요?', '¿Qué campo cambió de tipo?',
+  ],
+  intro: [
+    'Paste two JSON values. If objects changed order, enter a unique field like id to match them.',
+    '粘贴两段 JSON。若数组中的对象顺序变了，输入 id 等唯一字段来匹配。',
+    '貼上兩段 JSON。若陣列中的物件順序改變，請輸入 id 等唯一欄位來配對。',
+    '2 つの JSON を貼り付けます。配列の順序が違う場合は、id などの一意なフィールドで照合できます。',
+    'JSON 두 개를 붙여넣으세요. 배열 순서가 달라졌다면 id처럼 각 항목을 구분하는 필드로 연결하세요.',
+    'Pega dos valores JSON. Si los objetos cambiaron de orden, usa un campo único como id para emparejarlos.',
+  ],
+  example: ['Example', '示例', '範例', 'サンプル', '예제', 'Ejemplo'],
+  arrayExample: ['Try matching by id', '试试按 id 匹配', '試用 id 配對', 'id で照合する例', 'id로 연결하는 예제', 'Probar con id'],
+  before: ['Before', '修改前', '修改前', '変更前', '변경 전', 'Antes'],
+  after: ['After', '修改后', '修改後', '変更後', '변경 후', 'Después'],
+  key: ['Match arrays by field', '按字段匹配数组', '依欄位配對陣列', '配列の照合フィールド', '배열을 연결할 필드', 'Campo para emparejar'],
+  byIndex: ['By index (default)', '按索引（默认）', '依索引（預設）', 'インデックス順（既定）', '인덱스 순서 (기본값)', 'Por índice (predeterminado)'],
+  filter: ['Filter by path or ID', '筛选路径或标识', '篩選路徑或識別碼', 'パスまたは ID で絞り込み', '경로 또는 ID로 필터링', 'Filtrar por ruta o ID'],
+  typeOnly: ['Type only', '仅类型变化', '僅型別變更', '型の変更のみ', '타입 변경만', 'Solo cambios de tipo'],
+  save: ['Full report', '导出完整报告', '匯出完整報告', '全件を出力', '전체 보고서 저장', 'Informe completo'],
+  results: ['Comparison results', '对比结果', '比較結果', '比較結果', '비교 결과', 'Resultados de la comparación'],
+  views: ['Result views', '结果视图', '結果檢視', '表示する結果', '결과 보기', 'Vistas de resultados'],
+  changes: ['Changes', '差异', '差異', '差分', '차이', 'Cambios'],
+  matches: ['Matched', '已匹配', '已配對', '一致した項目', '연결된 항목', 'Emparejados'],
+  moved: ['Moved', '位置变化', '位置變更', '位置変更', '위치 변경', 'Reubicados'],
+  issues: ['Warnings', '提示', '提示', '注意', '주의', 'Avisos'],
+  shown: [
+    'Showing {shown} of {total}', '显示 {shown} / {total} 条', '顯示 {shown} / {total} 筆',
+    '{total} 件中 {shown} 件を表示', '전체 {total}개 중 {shown}개 표시', 'Se muestran {shown} de {total}',
+  ],
+  change: ['Change', '变化', '變更', '変更内容', '변경 사항', 'Cambio'],
+  path: ['Path', '路径', '路徑', 'パス', '경로', 'Ruta'],
+  added: ['Added', '新增', '新增', '追加', '추가', 'Añadido'],
+  removed: ['Removed', '删除', '刪除', '削除', '삭제', 'Eliminado'],
+  type: ['Type', '类型', '型別', '型', '타입', 'Tipo'],
+  value: ['Value', '值', '值', '値', '값', 'Valor'],
+  pair: ['Match', '匹配结果', '配對結果', '照合結果', '연결 결과', 'Correspondencia'],
+  same: ['Same index', '原位匹配', '同位置配對', '同じ位置', '같은 위치', 'Mismo índice'],
+  shifted: ['Moved', '位置变化', '位置變更', '位置変更', '위치 변경', 'Otra posición'],
+  warning: ['Warning', '提示', '提示', '注意', '주의', 'Aviso'],
+  root: ['(root)', '（根节点）', '（根節點）', '（ルート）', '(루트)', '(raíz)'],
+  identical: ['Identical JSON', '两份数据相同', '兩份資料相同', 'JSON は同一です', '두 JSON이 동일합니다', 'Los JSON son idénticos'],
+  reordered: [
+    'Only the order changed. See Moved for both positions.',
+    '仅顺序变化。点击“位置变化”查看前后位置。',
+    '只有順序改變。點選「位置變更」查看前後位置。',
+    '順序だけが変わりました。「位置変更」で前後の位置を確認できます。',
+    '순서만 달라졌습니다. ‘위치 변경’에서 이전과 이후 위치를 확인하세요.',
+    'Solo cambió el orden. Consulta «Reubicados» para ver ambas posiciones.',
+  ],
+  noMatches: ['No results for this filter', '没有符合筛选条件的结果', '沒有符合篩選條件的結果', '条件に合う結果はありません', '필터 조건에 맞는 결과가 없습니다', 'No hay resultados para este filtro'],
+  noPairs: ['No objects matched by field', '没有按字段匹配的对象', '沒有依欄位配對的物件', 'フィールドで一致する項目はありません', '필드로 연결된 항목이 없습니다', 'No se emparejó ningún objeto por campo'],
+  noMoves: ['No matched objects moved', '已匹配对象的位置未变', '已配對物件的位置未變', '位置が変わった項目はありません', '위치가 바뀐 항목이 없습니다', 'Ningún objeto emparejado cambió de posición'],
+  noIssues: ['No warnings', '没有提示', '沒有提示', '注意事項はありません', '주의 사항이 없습니다', 'No hay avisos'],
+  nonObject: [
+    'This item is not an object.', '此项不是对象。', '此項不是物件。',
+    'この要素はオブジェクトではありません。', '이 항목은 객체가 아닙니다.', 'Este elemento no es un objeto.',
+  ],
+  missing: [
+    'The match field is missing.', '此项缺少匹配字段。', '此項缺少配對欄位。',
+    '照合フィールドがありません。', '연결할 필드가 없습니다.', 'Falta el campo de emparejamiento.',
+  ],
+  invalidId: [
+    'Use a nonblank string, number or boolean as the ID.',
+    '标识必须是非空白字符串、数字或布尔值。', '識別碼須為非空白字串、數字或布林值。',
+    'ID には空白以外の文字列、数値、真偽値を使ってください。',
+    'ID에는 공백이 아닌 문자열, 숫자 또는 불리언 값을 사용하세요.',
+    'Usa un texto que no esté en blanco, un número o un booleano como ID.',
+  ],
+  unsafeId: [
+    'This integer ID may lose precision. Use a string.',
+    '整数标识可能丢失精度，请使用字符串。', '整數識別碼可能失去精度，請改用字串。',
+    '整数 ID の精度が失われるため、文字列にしてください。',
+    '정수 ID의 정밀도가 손실될 수 있습니다. 문자열을 사용하세요.',
+    'Este ID entero puede perder precisión. Usa una cadena de texto.',
+  ],
+  duplicate: [
+    'Duplicate ID, first seen at index {first}.', '标识重复，首次出现在索引 {first}。', '識別碼重複，首次出現在索引 {first}。',
+    'インデックス {first} と ID が重複しています。', '인덱스 {first}의 ID와 중복됩니다.', 'ID repetido. Apareció primero en el índice {first}.',
+  ],
+  fallback: [
+    'Comparing this array by index.', '该数组已按索引对比。', '此陣列已改依索引比較。',
+    'この配列はインデックス順に比較します。', '이 배열은 인덱스 순서로 비교합니다.', 'Este array se compara por índice.',
+  ],
+  mixedIds: [
+    'Mixed ID types. Matching requires the same type and value.',
+    '标识类型混用。仅类型和值都相同才会匹配。', '識別碼的型別不一。須型別與值皆相同才能配對。',
+    'ID の型が混在しています。型と値の両方が一致する場合のみ照合します。',
+    'ID 타입이 섞여 있습니다. 타입과 값이 모두 같아야 연결됩니다.',
+    'Hay ID de distintos tipos. Solo se emparejan si coinciden el tipo y el valor.',
+  ],
+  invalid: ['Invalid JSON', 'JSON 无效', 'JSON 無效', 'JSON の形式が正しくありません', 'JSON 형식이 올바르지 않습니다', 'JSON no válido'],
+  empty: ['Paste JSON here', '请粘贴 JSON', '請貼上 JSON', 'JSON を貼り付けてください', 'JSON을 붙여넣으세요', 'Pega el JSON aquí'],
+  tooLong: [
+    'Exceeds 300,000 characters', '超过 300,000 个字符', '超過 300,000 個字元',
+    '300,000 文字を超えています', '300,000자를 초과했습니다', 'Supera los 300 000 caracteres',
+  ],
+  depth: ['More than 120 levels of nesting', '嵌套超过 120 层', '巢狀結構超過 120 層', '入れ子が 120 階層を超えています', '중첩 깊이가 120단계를 넘었습니다', 'Se superan los 120 niveles de anidamiento'],
+  number: ['Number out of range', '数字超出范围', '數字超出範圍', '数値が範囲外です', '숫자가 범위를 벗어났습니다', 'Número fuera de rango'],
+  copy: ['Copy path {path}', '复制路径 {path}', '複製路徑 {path}', 'パス {path} をコピー', '경로 {path} 복사', 'Copiar ruta {path}'],
+  copied: ['Path copied', '已复制路径', '已複製路徑', 'パスをコピーしました', '경로를 복사했습니다', 'Ruta copiada'],
+  copiedRoot: [
+    'Root path copied (empty string)', '已复制根路径（空字符串）', '已複製根路徑（空字串）',
+    'ルートパス（空文字列）をコピーしました', '루트 경로(빈 문자열)를 복사했습니다', 'Ruta raíz copiada (cadena vacía)',
+  ],
+  manual: [
+    'Copy failed. Copy the selected path manually.', '自动复制失败，请手动复制所选路径。', '自動複製失敗，請手動複製選取的路徑。',
+    'コピーできませんでした。選択したパスを手動でコピーしてください。', '복사하지 못했습니다. 선택된 경로를 직접 복사하세요.', 'No se pudo copiar. Copia la ruta seleccionada manualmente.',
+  ],
+  rootFailed: [
+    'Copy failed. The root path is an empty string.', '复制失败。根路径是空字符串。', '複製失敗。根路徑是空字串。',
+    'コピーできませんでした。ルートパスは空文字列です。', '복사하지 못했습니다. 루트 경로는 빈 문자열입니다.', 'No se pudo copiar. La ruta raíz es una cadena vacía.',
+  ],
+  close: ['Close', '关闭', '關閉', '閉じる', '닫기', 'Cerrar'],
+  limits: [
+    'Local only · 300,000 characters per input · Up to 300 rows shown',
+    '仅在本机处理 · 每段最多 300,000 个字符 · 最多显示 300 行',
+    '僅在本機處理 · 每段最多 300,000 個字元 · 最多顯示 300 列',
+    'ブラウザー内のみで処理 · 各入力は 300,000 文字まで · 最大 300 行を表示',
+    '브라우저에서만 처리 · 입력당 최대 300,000자 · 최대 300행 표시',
+    'Procesamiento local · 300 000 caracteres por entrada · Hasta 300 filas visibles',
+  ],
+  reportNote: [
+    'The report includes all changes, matches and warnings. Values and IDs are omitted.',
+    '报告包含全部差异、匹配和提示，省略字段值和标识值。',
+    '報告包含所有差異、配對和提示，省略欄位值與識別碼。',
+    'レポートには全差分、照合結果、注意事項を含み、値と ID は含みません。',
+    '보고서에는 모든 차이, 연결 결과, 주의 사항이 포함되며 값과 ID는 제외됩니다.',
+    'El informe incluye todos los cambios, emparejamientos y avisos. Se omiten los valores y los ID.',
+  ],
+}
+
+function translate(language, key, params = {}) {
+  return messages[key][languages.indexOf(language)].replace(/\{(\w+)\}/g, (_, name) => params[name])
+}
+
+if (typeof module !== 'undefined')
+  module.exports = { languages, detectLanguage, messages, translate, loadLanguage, saveLanguage, preferenceKey }
