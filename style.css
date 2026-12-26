@@ -26,7 +26,7 @@ body, h1, p {
 [hidden] {
   display: none !important;
 }
-header, footer, .intro, .examples, .summary, #views, #manual {
+header, footer, .intro, .examples, .summary, #views, #manual, .patch-heading {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -175,9 +175,66 @@ button {
 button:hover:not(:disabled) {
   background: var(--paper);
 }
-#arrayExample {
+#arrayExample, #patchToggle {
   color: var(--accent);
   border-color: #95adff77;
+}
+.exports {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+#patchToggle[aria-expanded='true'] {
+  background: var(--paper);
+  border-color: var(--accent);
+}
+#patchToggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+#patchPanel {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 22px;
+}
+.patch-heading {
+  justify-content: space-between;
+}
+#patchTitle {
+  font-size: 18px;
+  margin: 0;
+}
+#patchTitle small {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+#patchPanel p {
+  font-size: 14px;
+  margin-top: 7px;
+}
+#patchFallback {
+  color: var(--orange);
+}
+#patchStatus:not(.error) {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+#patchPreview {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 12px;
+  margin: 12px 0 0;
+  font: 14px/1.6 ui-monospace, Menlo, monospace;
+  max-height: clamp(140px, 36vh, 320px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 button.main {
   background: var(--accent);
@@ -191,6 +248,7 @@ button.main:hover:not(:disabled) {
   background: #aec1ff;
 }
 button svg {
+  flex: none;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -365,6 +423,12 @@ footer {
   padding: 16px 0;
   margin: 26px 0;
 }
+@media (max-width: 1080px) {
+  .controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 16px 0;
+  }
+}
 @media (max-width: 860px) {
   header {
     min-height: 60px;
@@ -389,15 +453,19 @@ footer {
   p {
     font-size: 15px;
   }
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 16px 0;
-  }
-  .main {
-    justify-self: end;
-  }
   footer {
     margin: 18px 0;
+  }
+}
+@media (max-width: 740px) {
+  .check, .exports {
+    grid-column: 1 / -1;
+  }
+  .check {
+    min-height: 34px;
+  }
+  .exports > button {
+    flex: 1;
   }
 }
 @media (max-width: 640px) {
@@ -417,9 +485,20 @@ footer {
   .controls {
     gap: 10px;
   }
-  button.main {
+  button.main, #patchToggle {
     padding: 10px;
     font-size: 14px;
+  }
+  #patchPanel {
+    padding: 12px;
+  }
+  #patchPreview {
+    font-size: 13px;
+    padding: 9px;
+  }
+  #patchTitle small {
+    display: block;
+    margin: 2px 0 0;
   }
   .changes, .paired .changes {
     grid-template-columns: 1fr 1fr;
@@ -457,7 +536,9 @@ footer {
     gap: 8px;
   }
   .examples button {
-    padding-inline: 9px;
+    padding-inline: 7px;
+    font-size: 13px;
+    gap: 5px;
   }
   .controls label:not(.check) {
     grid-column: 1 / -1;
