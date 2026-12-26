@@ -10,6 +10,8 @@ let errors = {}
 let feedback
 let feedbackTimer
 let copyOrigin
+let patch
+let patchError
 
 function localize() {
   const focusedPath = document.activeElement.closest('.copy-path')
@@ -83,6 +85,9 @@ function parse(side) {
 
 function update() {
   result = null
+  patch = null
+  patchError = null
+  $('patchPreview').textContent = ''
   errors = {}
   clearFeedback()
   closeManual()
@@ -139,7 +144,7 @@ function issueLocation(issue) {
 
 function preview(value) {
   if (value === undefined) return '—'
-  const text = JSON.stringify(value)
+  const text = patchJSON(value)
   return text.length > 300 ? text.slice(0, 300) + '…' : text
 }
 
@@ -191,7 +196,38 @@ function emptyMessage() {
   return t({ matches: 'noPairs', moved: 'noMoves', issues: 'noIssues' }[view])
 }
 
+// Compute only on demand. Changing language, result views or filters leaves
+// the patch (including the reader's scroll position) untouched.
+function renderPatch() {
+  const open = !$('patchPanel').hidden
+  $('patchToggle').setAttribute('aria-expanded', open)
+  $('patchToggle').disabled = !open && !result
+  if (!open) {
+    $('downloadPatch').disabled = true
+    return
+  }
+  if (result && !patch && !patchError) {
+    try {
+      patch = createPatch($('before').value, $('after').value, result.field)
+      $('patchPreview').textContent = patch.text
+      $('patchPreview').scrollTop = 0
+    } catch (error) {
+      if (!['patchPrecision', 'patchLimit'].includes(error.message)) throw error
+      patchError = error.message
+    }
+  }
+  $('patchFallback').hidden = !result?.fallbacks
+  $('downloadPatch').disabled = !patch
+  $('patchPreview').hidden = !patch
+  const status = $('patchStatus')
+  status.classList.toggle('error', !patch)
+  if (!patch) status.textContent = t(patchError || 'patchInvalid')
+  else if (patch.count === 0) status.textContent = t('patchEmpty')
+  else status.textContent = t(patch.count === 1 ? 'patchSingle' : 'patchSummary', patch)
+}
+
 function render() {
+  renderPatch()
   const diff = $('diff')
   diff.replaceChildren()
   $('warning').hidden = true
@@ -287,15 +323,41 @@ function dismissManual() {
   closeManual()
 }
 
-$('save').onclick = () => {
-  if (!result) return
-  const data = JSON.stringify(makeReport(result), null, 2)
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+function download(data, name, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'twig-changes.json'
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+$('save').onclick = () => {
+  if (result) download(JSON.stringify(makeReport(result), null, 2), 'twig-changes.json', 'application/json')
+}
+$('patchToggle').onclick = () => {
+  $('patchPanel').hidden = !$('patchPanel').hidden
+  renderPatch()
+  if ($('patchToggle').disabled) $(errors.after && !errors.before ? 'after' : 'before').focus()
+}
+function closePatchOnEscape(event) {
+  if (event.key !== 'Escape' || $('patchPanel').hidden) return
+  $('patchToggle').click()
+  if (!$('patchToggle').disabled) $('patchToggle').focus()
+}
+$('patchPanel').onkeydown = closePatchOnEscape
+$('patchToggle').onkeydown = closePatchOnEscape
+$('downloadPatch').onclick = () => {
+  if (!patch || !result) return
+  download(patch.text, 'twig-patch.json', 'application/json-patch+json')
+  notify('patchRequested')
+}
+$('swap').onclick = () => {
+  const before = $('before').value
+  $('before').value = $('after').value
+  $('after').value = before
+  update()
+  notify('swapped')
 }
 
 $('lang').value = loadLanguage()

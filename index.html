@@ -39,6 +39,12 @@
         <div class="examples">
           <button id="example" data-text="example"></button>
           <button id="arrayExample" data-text="arrayExample"></button>
+          <button id="swap">
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M3 6h14l-4-4m4 12H3l4 4" />
+            </svg>
+            <span data-text="swap"></span>
+          </button>
         </div>
       </section>
       <div class="tools">
@@ -67,13 +73,40 @@
           <input type="checkbox" id="type" />
           <span data-text="typeOnly"></span>
         </label>
-        <button id="save" class="main" aria-describedby="reportNote" disabled>
-          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" />
-          </svg>
-          <span data-text="save"></span>
-        </button>
+        <div class="exports">
+          <button id="patchToggle" aria-expanded="false" aria-controls="patchPanel" disabled>
+            <span data-text="patchToggle"></span>
+            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m4 7 6 6 6-6" />
+            </svg>
+          </button>
+          <button id="save" class="main" aria-describedby="reportNote" disabled>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" />
+            </svg>
+            <span data-text="save"></span>
+          </button>
+        </div>
       </div>
+
+      <section id="patchPanel" aria-labelledby="patchTitle" hidden>
+        <div class="patch-heading">
+          <h2 id="patchTitle">
+            <span data-text="before"></span> → <span data-text="after"></span>
+            <small>JSON Patch · RFC 6902</small>
+          </h2>
+          <button id="downloadPatch" class="main" aria-describedby="patchScope" disabled>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" />
+            </svg>
+            <span data-text="downloadPatch"></span>
+          </button>
+        </div>
+        <p id="patchScope" data-text="patchScope"></p>
+        <p id="patchFallback" data-text="patchFallback" hidden></p>
+        <p id="patchStatus" role="status"></p>
+        <pre id="patchPreview" role="region" tabindex="0" data-label="patchToggle" dir="ltr" hidden></pre>
+      </section>
 
       <section class="stage" data-label="results">
         <div class="summary">

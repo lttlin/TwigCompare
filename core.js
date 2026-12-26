@@ -15,6 +15,31 @@ function validate(value, depth = 0) {
     for (const key of Object.keys(value)) validate(value[key], depth + 1)
 }
 
+// Use the same eligibility rules for the comparison and the patch. Never
+// partially match an array with duplicate, inherited or ambiguous IDs.
+function indexItems(items, field, report) {
+  const indices = new Map()
+  let reportedNonObject = false
+  items.forEach((item, index) => {
+    const warn = (reason, first) => report?.(reason, index, first)
+    if (kind(item) !== 'object') {
+      if (!reportedNonObject) warn('nonObject')
+      reportedNonObject = true
+      return
+    }
+    if (!Object.hasOwn(item, field)) return warn('missing')
+    const id = item[field]
+    if (
+      !['string', 'number', 'boolean'].includes(typeof id) ||
+      (typeof id === 'string' && !id.trim())
+    ) return warn('invalidId')
+    if (Number.isInteger(id) && !Number.isSafeInteger(id)) return warn('unsafeId')
+    if (indices.has(id)) return warn('duplicate', indices.get(id))
+    indices.set(id, index)
+  })
+  return indices.size === items.length ? indices : null
+}
+
 function analyze(before, after, field = '') {
   validate(before)
   validate(after)
@@ -26,39 +51,18 @@ function analyze(before, after, field = '') {
   // Validate both complete arrays before pairing anything. A duplicate on
   // either side invalidates this pair of arrays, never its siblings.
   function align(left, right, beforePath, afterPath) {
-    const types = new Set()
-    const start = issues.length
-    function index(items, side) {
-      const indices = new Map()
-      let reportedNonObject = false
-      items.forEach((item, index) => {
-        const warn = (reason, extra) =>
-          issues.push({ reason, beforePath, afterPath, side, index, ...extra })
-        if (kind(item) !== 'object') {
-          if (!reportedNonObject) warn('nonObject')
-          reportedNonObject = true
-          return
-        }
-        if (!Object.hasOwn(item, field)) return warn('missing')
-        const id = item[field]
-        if (
-          !['string', 'number', 'boolean'].includes(typeof id) ||
-          (typeof id === 'string' && !id.trim())
-        ) return warn('invalidId')
-        if (Number.isInteger(id) && !Number.isSafeInteger(id)) return warn('unsafeId')
-        if (indices.has(id)) return warn('duplicate', { first: indices.get(id) })
-        indices.set(id, index)
-        types.add(typeof id)
-      })
-      return indices
+    const report = (side) => (reason, index, first) => {
+      issues.push({ reason, beforePath, afterPath, side, index, first })
     }
-
-    const from = index(left, 'before')
-    const to = index(right, 'after')
-    if (issues.length !== start) {
+    const from = indexItems(left, field, report('before'))
+    const to = indexItems(right, field, report('after'))
+    if (!from || !to) {
       fallbacks++
       return false
     }
+    const types = new Set()
+    for (const id of from.keys()) types.add(typeof id)
+    for (const id of to.keys()) types.add(typeof id)
     if (types.size > 1) issues.push({ reason: 'mixedIds', beforePath, afterPath })
     for (const [id, i] of from) {
       const j = to.get(id)
@@ -91,7 +95,7 @@ function analyze(before, after, field = '') {
   }
 
   function visit(x, y, beforePath, afterPath, match) {
-    if (x === y && (!field || x === null || typeof x !== 'object')) return
+    if (Object.is(x, y) && (!field || x === null || typeof x !== 'object')) return
     const l = kind(x)
     const r = kind(y)
     if (l === r && (l === 'object' || l === 'array')) {
@@ -176,4 +180,126 @@ function makeReport({ field, changes, matches, issues, fallbacks }) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { analyze, compare, selectRows, makeReport }
+// Normalize decimal notation without converting the significant digits to a
+// Number. This distinguishes rounding/underflow from a harmless exponent or
+// trailing fractional zeros when checking JSON.parse's round trip.
+function decimalForm(token) {
+  const [base, exponent = '0'] = token.toLowerCase().split('e')
+  const [whole, fraction = ''] = base.replace(/^-/, '').split('.')
+  const digits = (whole + fraction).replace(/^0+/, '')
+  if (!digits) return '0'
+  let end = digits.length
+  while (digits[end - 1] === '0') end--
+  return digits.slice(0, end) + 'e' + (Number(exponent) - fraction.length + digits.length - end)
+}
+
+function parsePatchInput(text) {
+  if (text.length > 300000) throw Error('tooLong')
+  const value = JSON.parse(text)
+  validate(value)
+  // The input is already valid JSON. Skip complete strings (keys included).
+  const tokens = /"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?/g
+  for (const [token] of text.matchAll(tokens)) {
+    if (token[0] === '"') continue
+    const serialized = String(Number(token))
+    if (token !== serialized && decimalForm(token) !== decimalForm(serialized))
+      throw Error('patchPrecision')
+  }
+  return value
+}
+
+// JSON.stringify normally changes -0 to 0, even inside a new subtree.
+function patchJSON(value) {
+  if (Object.is(value, -0)) return '-0'
+  if (Array.isArray(value)) return '[' + value.map(patchJSON).join(',') + ']'
+  if (kind(value) !== 'object') return JSON.stringify(value)
+  const pairs = Object.keys(value).map((key) => JSON.stringify(key) + ':' + patchJSON(value[key]))
+  return '{' + pairs.join(',') + '}'
+}
+
+// A Fenwick tree counts retained source items not yet placed. Finding a
+// moving item's current position costs O(log n), even for a reversed array.
+function remainingItems(length) {
+  const tree = new Int32Array(length + 1)
+  return {
+    adjust(index, delta) {
+      for (let i = index + 1; i <= length; i += i & -i) tree[i] += delta
+    },
+    before(index) {
+      let count = 0
+      for (let i = index; i > 0; i -= i & -i) count += tree[i]
+      return count
+    },
+  }
+}
+
+// Emit RFC 6902 in application order. A displayed difference may refer to
+// an old index, so the report's filtered rows cannot be used as operations.
+function createPatch(beforeText, afterText, field = '') {
+  const before = parsePatchInput(beforeText)
+  const after = parsePatchInput(afterText)
+  const encoder = new TextEncoder()
+  const lines = []
+  let bytes = 2 // []
+  function emit(operation) {
+    if (lines.length >= 10000) throw Error('patchLimit')
+    const line = patchJSON(operation)
+    bytes += encoder.encode(line).length + 4 // newline, indent and comma or final newline
+    if (bytes > 2 * 1024 * 1024) throw Error('patchLimit')
+    lines.push(line)
+  }
+
+  function byField(left, right, path) {
+    const from = indexItems(left, field)
+    const to = indexItems(right, field)
+    if (!from || !to) return false
+    const remaining = remainingItems(left.length)
+    for (let i = left.length - 1; i >= 0; i--) {
+      if (to.has(left[i][field])) remaining.adjust(i, 1)
+      else emit({ op: 'remove', path: pointer(path, i) })
+    }
+    // The first j positions are final. The rest are still in source order.
+    for (const [id, j] of to) {
+      const target = pointer(path, j)
+      const i = from.get(id)
+      if (i === undefined) {
+        emit({ op: 'add', path: target, value: right[j] })
+        continue
+      }
+      const current = j + remaining.before(i)
+      if (current !== j) emit({ op: 'move', from: pointer(path, current), path: target })
+      remaining.adjust(i, -1)
+      visit(left[i], right[j], target)
+    }
+    return true
+  }
+
+  function visit(left, right, path) {
+    if (Object.is(left, right)) return
+    if (Array.isArray(left) && Array.isArray(right)) {
+      if (field && byField(left, right, path)) return
+      for (let i = left.length - 1; i >= right.length; i--)
+        emit({ op: 'remove', path: pointer(path, i) })
+      for (let i = 0; i < right.length; i++) {
+        const target = pointer(path, i)
+        if (i < left.length) visit(left[i], right[i], target)
+        else emit({ op: 'add', path: target, value: right[i] })
+      }
+    } else if (kind(left) === 'object' && kind(right) === 'object') {
+      for (const key of Object.keys(left))
+        if (!Object.hasOwn(right, key)) emit({ op: 'remove', path: pointer(path, key) })
+      for (const key of Object.keys(right)) {
+        const target = pointer(path, key)
+        if (Object.hasOwn(left, key)) visit(left[key], right[key], target)
+        else emit({ op: 'add', path: target, value: right[key] })
+      }
+    } else emit({ op: 'replace', path, value: right })
+  }
+
+  visit(before, after, '')
+  const text = lines.length ? '[\n  ' + lines.join(',\n  ') + '\n]' : '[]'
+  return { text, count: lines.length, bytes }
+}
+
+if (typeof module !== 'undefined')
+  module.exports = { analyze, compare, selectRows, makeReport, createPatch }
